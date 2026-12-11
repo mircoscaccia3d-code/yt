@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 
 type Period = "day" | "week" | "month";
+type Duration = "short" | "medium" | "any";
+type Sort = "viewCount" | "date" | "relevance" | "trend";
 type Video = { id: string; title: string; channel: string; published: string; views: number; thumbnail: string };
 type Snapshot = { at: number; totalViews: number };
 type VideoSnapshot = { at: number; views: number };
@@ -13,8 +15,23 @@ const periods: { value: Period; label: string }[] = [
   { value: "month", label: "Mese" }
 ];
 
+const durations: { value: Duration; label: string }[] = [
+  { value: "short", label: "Shorts" },
+  { value: "medium", label: "Brevi" },
+  { value: "any", label: "Qualsiasi" }
+];
+
+const sorts: { value: Sort; label: string }[] = [
+  { value: "viewCount", label: "Più popolari" },
+  { value: "trend", label: "In tendenza" },
+  { value: "date", label: "Più recenti" },
+  { value: "relevance", label: "Rilevanza" }
+];
+
 export default function Rankings() {
   const [period, setPeriod] = useState<Period>("week");
+  const [duration, setDuration] = useState<Duration>("short");
+  const [sort, setSort] = useState<Sort>("viewCount");
   const [query, setQuery] = useState("anime edit");
   const [videos, setVideos] = useState<Video[]>([]);
   const [loading, setLoading] = useState(false);
@@ -22,16 +39,16 @@ export default function Rankings() {
   const [rankingHistory, setRankingHistory] = useState<Snapshot[]>([]);
   const [videoHistory, setVideoHistory] = useState<Record<string, VideoSnapshot[]>>({});
 
-  function historyKey(search: string, selectedPeriod: Period) {
-    return `anime-rank-history:${search.trim().toLowerCase()}:${selectedPeriod}`;
+  function historyKey(search: string, selectedPeriod: Period, selectedDuration: Duration) {
+    return `anime-rank-history:${search.trim().toLowerCase()}:${selectedPeriod}:${selectedDuration}`;
   }
 
-  function loadStoredHistory(search: string, selectedPeriod: Period) {
+  function loadStoredHistory(search: string, selectedPeriod: Period, selectedDuration: Duration) {
     try {
-      const raw = localStorage.getItem(historyKey(search, selectedPeriod));
+      const raw = localStorage.getItem(historyKey(search, selectedPeriod, selectedDuration));
       setRankingHistory(raw ? JSON.parse(raw).ranking || [] : []);
 
-      const videoRaw = localStorage.getItem(`${historyKey(search, selectedPeriod)}:videos`);
+      const videoRaw = localStorage.getItem(`${historyKey(search, selectedPeriod, selectedDuration)}:videos`);
       setVideoHistory(videoRaw ? JSON.parse(videoRaw) : {});
     } catch {
       setRankingHistory([]);
@@ -39,22 +56,22 @@ export default function Rankings() {
     }
   }
 
-  function saveSnapshot(search: string, selectedPeriod: Period, currentVideos: Video[]) {
+  function saveSnapshot(search: string, selectedPeriod: Period, selectedDuration: Duration, currentVideos: Video[]) {
     if (!currentVideos.length) return;
 
     const now = Date.now();
     let ranking: Snapshot[] = [];
     try {
-      const rankingRaw = localStorage.getItem(historyKey(search, selectedPeriod));
+      const rankingRaw = localStorage.getItem(historyKey(search, selectedPeriod, selectedDuration));
       ranking = rankingRaw ? JSON.parse(rankingRaw).ranking || [] : [];
     } catch {
       ranking = [];
     }
     ranking.push({ at: now, totalViews: currentVideos.reduce((sum, video) => sum + video.views, 0) });
     const compactRanking = ranking.slice(-30);
-    localStorage.setItem(historyKey(search, selectedPeriod), JSON.stringify({ ranking: compactRanking }));
+    localStorage.setItem(historyKey(search, selectedPeriod, selectedDuration), JSON.stringify({ ranking: compactRanking }));
 
-    const videoKey = `${historyKey(search, selectedPeriod)}:videos`;
+    const videoKey = `${historyKey(search, selectedPeriod, selectedDuration)}:videos`;
     let previous: Record<string, VideoSnapshot[]> = {};
     try {
       const videoRaw = localStorage.getItem(videoKey);
@@ -74,15 +91,15 @@ export default function Rankings() {
     setVideoHistory(next);
   }
 
-  async function load(search = query, selectedPeriod = period) {
+  async function load(search = query, selectedPeriod = period, selectedDuration = duration, selectedSort = sort) {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch(`/api/rankings?q=${encodeURIComponent(search)}&period=${selectedPeriod}`, { cache: "no-store" });
+      const response = await fetch(`/api/rankings?q=${encodeURIComponent(search)}&period=${selectedPeriod}&duration=${selectedDuration}&sort=${selectedSort}`, { cache: "no-store" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Errore durante il caricamento");
       setVideos(data.videos);
-      saveSnapshot(search, selectedPeriod, data.videos);
+      saveSnapshot(search, selectedPeriod, selectedDuration, data.videos);
     } catch (event) {
       setError(event instanceof Error ? event.message : "Errore sconosciuto");
     } finally {
@@ -91,9 +108,9 @@ export default function Rankings() {
   }
 
   useEffect(() => {
-    loadStoredHistory("anime edit", period);
-    load("anime edit", period);
-  }, [period]);
+    loadStoredHistory("anime edit", period, duration);
+    load("anime edit", period, duration, sort);
+  }, [period, duration, sort]);
 
   function miniChart(points: VideoSnapshot[] | undefined) {
     if (!points || points.length < 2) return <div className="mini-empty">In attesa di una nuova rilevazione</div>;
@@ -159,6 +176,21 @@ export default function Rankings() {
       <section className="hero">
         <div className="hero-card"><h1>Gli edit più <span>visti</span></h1><p>Scopri i video anime più popolari su YouTube Shorts e confronta i risultati per giorno, settimana o mese.</p></div>
         <div className="search-card"><h2>Cerca una classifica</h2><form className="search" onSubmit={(event) => { event.preventDefault(); load(); } }><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Esempio: anime edit" /><button type="submit">Cerca</button></form></div>
+      </section>
+
+      <section className="filters" aria-label="Filtri classifica">
+        <label>
+          <span>Durata</span>
+          <select value={duration} onChange={(event) => setDuration(event.target.value as Duration)}>
+            {durations.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+          </select>
+        </label>
+        <label>
+          <span>Ordina per</span>
+          <select value={sort} onChange={(event) => setSort(event.target.value as Sort)}>
+            {sorts.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+          </select>
+        </label>
       </section>
 
       {loading && <p className="status">Caricamento classifica...</p>}
