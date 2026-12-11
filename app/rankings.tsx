@@ -43,20 +43,27 @@ export default function Rankings() {
     return `anime-rank-history:${search.trim().toLowerCase()}:${selectedPeriod}:${selectedDuration}`;
   }
 
-  function loadStoredHistory(search: string, selectedPeriod: Period, selectedDuration: Duration) {
+  async function loadStoredHistory(search: string, selectedPeriod: Period, selectedDuration: Duration) {
     try {
       const raw = localStorage.getItem(historyKey(search, selectedPeriod, selectedDuration));
       setRankingHistory(raw ? JSON.parse(raw).ranking || [] : []);
 
       const videoRaw = localStorage.getItem(`${historyKey(search, selectedPeriod, selectedDuration)}:videos`);
       setVideoHistory(videoRaw ? JSON.parse(videoRaw) : {});
+
+      const params = new URLSearchParams({ q: search, period: selectedPeriod, duration: selectedDuration });
+      const response = await fetch(`/api/history?${params}`, { cache: "no-store" });
+      if (response.ok) {
+        const data = await response.json();
+        if (data.ranking?.length) setRankingHistory(data.ranking);
+        if (data.videoHistory) setVideoHistory(data.videoHistory);
+      }
     } catch {
-      setRankingHistory([]);
-      setVideoHistory({});
+      // Local storage remains available even when Supabase is not configured.
     }
   }
 
-  function saveSnapshot(search: string, selectedPeriod: Period, selectedDuration: Duration, currentVideos: Video[]) {
+  async function saveSnapshot(search: string, selectedPeriod: Period, selectedDuration: Duration, currentVideos: Video[]) {
     if (!currentVideos.length) return;
 
     const now = Date.now();
@@ -89,6 +96,25 @@ export default function Rankings() {
     localStorage.setItem(videoKey, JSON.stringify(next));
     setRankingHistory(compactRanking);
     setVideoHistory(next);
+
+    try {
+      await fetch("/api/history", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          q: search,
+          period: selectedPeriod,
+          duration: selectedDuration,
+          at: now,
+          totalViews: compactRanking[compactRanking.length - 1].totalViews,
+          videoHistory: next
+        })
+      });
+
+      await loadStoredHistory(search, selectedPeriod, selectedDuration);
+    } catch {
+      // The local snapshot has already been saved.
+    }
   }
 
   async function load(search = query, selectedPeriod = period, selectedDuration = duration, selectedSort = sort) {
@@ -99,7 +125,7 @@ export default function Rankings() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Errore durante il caricamento");
       setVideos(data.videos);
-      saveSnapshot(search, selectedPeriod, selectedDuration, data.videos);
+      await saveSnapshot(search, selectedPeriod, selectedDuration, data.videos);
     } catch (event) {
       setError(event instanceof Error ? event.message : "Errore sconosciuto");
     } finally {

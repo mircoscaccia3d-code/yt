@@ -21,7 +21,15 @@ L'applicazione cerca Shorts pubblici per parole chiave anime, ordina i risultati
 
 ## Storico visualizzazioni
 
-La dashboard registra nel browser le visualizzazioni raccolte ad ogni caricamento della classifica. Mostra un grafico complessivo e mini-grafici per ogni video. Lo storico dipende dalle rilevazioni effettuate dall'utente su questo dispositivo e non viene inventato o stimato.
+La dashboard registra le visualizzazioni ad ogni caricamento della classifica. Con Supabase configurato, lo storico viene salvato nel database condiviso; senza configurazione resta disponibile una copia locale nel browser. Mostra un grafico complessivo e mini-grafici per ogni video. Le rilevazioni non vengono inventate o stimate.
+
+## Configurazione Supabase
+
+1. Crea un progetto su [Supabase](https://supabase.com).
+2. Dallo SQL Editor esegui il file `supabase/migrations/20261211124500_create_ranking_snapshots.sql`.
+3. Copia `.env.example` in `.env.local`.
+4. Imposta `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY`.
+5. Imposta le stesse variabili anche nell'ambiente di pubblicazione.
 
 ## Filtri
 
