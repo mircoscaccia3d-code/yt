@@ -18,3 +18,7 @@ Apri `http://localhost:3000`.
 ## Funzionamento
 
 L'applicazione cerca Shorts pubblici per parole chiave anime, ordina i risultati per visualizzazioni e permette filtri giornalieri, settimanali e mensili.
+
+## Storico visualizzazioni
+
+La dashboard registra nel browser le visualizzazioni raccolte ad ogni caricamento della classifica. Mostra un grafico complessivo e mini-grafici per ogni video. Lo storico dipende dalle rilevazioni effettuate dall'utente su questo dispositivo e non viene inventato o stimato.
